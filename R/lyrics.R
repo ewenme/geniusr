@@ -1,17 +1,41 @@
-get_lyrics <- function(session) {
+# get song and artist names from a lyrics page
+#
+# The names come from the page's metadata ("Artist (Ft. Guest) - Song", with an
+# en dash), because the CSS classes of the visible header change often.
+get_page_names <- function(session) {
+
+  title <- c(
+    html_attr(html_nodes(session, xpath = '//meta[@property="og:title"]'), "content"),
+    html_text(html_nodes(session, xpath = "//head/title"))
+  )
+  title <- gsub("\u00a0", " ", title, fixed = TRUE)
+  title <- grep(" \u2013 ", title, value = TRUE, fixed = TRUE)[1]
+
+  # only the page's title tag has this suffix
+  title <- sub(" Lyrics \\| Genius Lyrics$", "", title)
+
+  # only the first dash separates artist and song
+  artist <- sub(" \u2013 .*$", "", title)
+  song <- substring(title, nchar(artist) + 4)
+
+  list(song = song, artist = sub(" \\(Ft\\. .*\\)$", "", artist))
+}
+
+get_lyrics <- function(session, song = NULL, artist = NULL) {
 
   # read lyrics
   lyrics <-  session %>%
-    html_nodes(xpath = '//div[contains(@class, "Lyrics__Container")]')
+    html_nodes(xpath = '//div[@data-lyrics-container="true" or contains(@class, "Lyrics__Container")]')
+
+  # remove page elements that sit inside the lyrics, like the contributor count
+  xml_remove(xml_find_all(
+    lyrics, './/*[@data-exclude-from-selection="true" or contains(@class, "LyricsHeader")]'
+  ))
 
   # get meta data
-  song <-  session %>%
-    html_nodes(xpath = '//span[contains(@class, "SongHeaderdesktop__")]') %>%
-    html_text(trim = TRUE)
-
-  artist <-  session %>%
-    html_nodes(xpath = '//a[contains(@class, "SongHeaderdesktop__Artist")]') %>%
-    html_text(trim = TRUE)
+  page_names <- get_page_names(session)
+  if (is.null(song)) song <- page_names$song
+  if (is.null(artist)) artist <- page_names$artist
 
   # ensure line breaks are preserved correctly
   xml_find_all(lyrics, ".//br") %>% xml_add_sibling("p", "\n")
@@ -40,6 +64,9 @@ get_lyrics <- function(session) {
 
   # repeat them across sections they apply to
   sections <- repeat_before(lyrics, section_tags)
+
+  # lines before the first tag belong to no section
+  sections[cumsum(section_tags) == 0] <- NA
 
   # remove square brackets
   sections <- gsub("\\[|\\]", "", sections)
@@ -85,7 +112,9 @@ get_lyrics_id <- function(song_id, access_token = genius_token()) {
   session <- read_html(song$content$url)
 
   # get song lyrics
-  lyrics <- get_lyrics(session)
+  lyrics <- get_lyrics(session,
+                       song = song$content$title,
+                       artist = song$content$primary_artist$name)
 
   # add fields
   lyrics$song_id <- song_id

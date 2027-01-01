@@ -1,3 +1,9 @@
+# geniusr (development version)
+
+* `get_lyrics_id()`, `get_lyrics_url()` and `get_lyrics_search()` work again with the current Genius pages: they no longer fail with "replacement has length zero" or return an empty tibble (#21, #24)
+* the contributor count and song title that Genius now places before the lyrics are no longer part of the first line
+* lines before the first section tag get a missing `section_name`, instead of the song's first line
+
 # geniusr 1.2.1
 
 * apply new HTML5 fixes for CRAN
